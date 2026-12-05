@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trainings-Telefon-Bot — Klickbarer Prototyp (Phase 0)</title>
+<style>
+  :root { --bg:#0f1420; --panel:#1a2233; --panel2:#141b29; --line:#2a3650;
+          --txt:#e8edf6; --mut:#8fa1bd; --acc:#4fd1c5; --warn:#f6ad55; --bad:#fc8181; --ok:#68d391; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--txt); height:100vh; display:flex; flex-direction:column; }
+  header { padding:12px 18px; background:var(--panel); border-bottom:1px solid var(--line);
+           display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .badge { font-size:11px; color:var(--acc); border:1px solid var(--acc); border-radius:20px; padding:2px 9px; }
+  select, button { background:var(--panel2); color:var(--txt); border:1px solid var(--line);
+           border-radius:8px; padding:7px 12px; font-size:14px; cursor:pointer; }
+  button.primary { background:var(--acc); color:#0b1; border-color:var(--acc); font-weight:600; }
+  button.warn { background:transparent; color:var(--warn); border-color:var(--warn); }
+  main { flex:1; display:grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap:14px; padding:14px; min-height:0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .card h2 { font-size:13px; margin:0; padding:10px 14px; border-bottom:1px solid var(--line); color:var(--mut);
+             text-transform:uppercase; letter-spacing:.06em; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #chatlog { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:82%; padding:8px 11px; border-radius:12px; white-space:pre-wrap; }
+  .kunde { background:var(--panel2); border:1px solid var(--line); align-self:flex-start; }
+  .trainee { background:#173042; border:1px solid #245a7a; align-self:flex-end; }
+  .sys { align-self:center; color:var(--mut); font-size:12px; font-style:italic; }
+  .meta { align-self:center; color:var(--warn); font-size:12px; }
+  #inputrow { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
+  #inputrow input { flex:1; background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+             border-radius:8px; padding:9px 12px; font-size:14px; }
+  #right { display:flex; flex-direction:column; gap:14px; min-height:0; }
+  #scorecard { flex:2; overflow-y:auto; padding:12px; font-size:13px; }
+  #trend { flex:1; overflow-y:auto; padding:10px 12px; font-size:13px; }
+  .facet { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:8px; background:var(--panel2); }
+  .facet b { display:block; margin-bottom:4px; font-size:12px; color:var(--mut); }
+  .pill { font-size:11px; border-radius:20px; padding:1px 8px; margin-left:6px; }
+  .p-ok { background:#1c3a2b; color:var(--ok); } .p-mid { background:#3a331c; color:var(--warn); }
+  .p-bad { background:#3a1c1f; color:var(--bad); }
+  .quote { color:var(--mut); font-style:italic; border-left:2px solid var(--line); margin:4px 0 2px 4px; padding-left:8px; }
+  pre#json { margin:0; padding:12px; font-size:11.5px; overflow:auto; color:#9fd3ff; }
+  #jsonCard { flex:1; }
+  footer { padding:8px 18px; font-size:12px; color:var(--mut); border-top:1px solid var(--line); background:var(--panel); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>📞 Trainings-Telefon-Bot <span class="badge">Phase 0 — Prototyp</span></h1>
+  <label for="role">Ebene:</label>
+  <select id="role">
+    <option value="mitarbeiter">1 — Mitarbeiter (Trainee)</option>
+    <option value="trainer">2 — Trainer / QA</option>
+    <option value="entwickler">3 — Entwickler</option>
+  </select>
+  <span id="personaWrap">
+    <label for="persona">Kunde:</label>
+    <select id="persona">
+      <option value="z">Zufall 🎲</option>
+      <option value="helmut">Helmut K. — Wut-Bürger (Reklamation/Kündigung)</option>
+      <option value="sandra">Sandra M. — Preis-Jägerin (Wechseldrohung)</option>
+    </select>
+  </span>
+  <button id="start">Gespräch starten</button>
+  <button id="autodemo">Demo-Anruf abspielen</button>
+  <button id="score" class="primary">Auswerten</button>
+  <button id="reset" class="warn">Zurücksetzen</button>
+</header>
+<main>
+  <section class="card">
+    <h2>Gespräch <span id="status">kein Anruf aktiv</span></h2>
+    <div id="chatlog"></div>
+    <div id="inputrow">
+      <input id="msg" placeholder="Als Trainee antworten …  (Marker: (unterbricht), (Pause 3min))" disabled>
+      <button id="send" disabled>Senden</button>
+    </div>
+  </section>
+  <section id="right">
+    <div class="card">
+      <h2>Scorecard <span id="roelenHint" style="text-transform:none"></span></h2>
+      <div id="scorecard">Noch nichts ausgewertet. Gespräch führen, dann <b>Auswerten</b> klicken.</div>
+    </div>
+    <div class="card" id="trendCard" style="display:none">
+      <h2>Sitzungsverlauf (mehrere Trainingsrunden) <button id="clearhist" class="warn" style="font-size:11px;padding:2px 8px">Historie löschen</button></h2>
+      <div id="trend"></div>
+    </div>
+    <div class="card" id="jsonCard" style="display:none">
+      <h2>JSON-Rohreport <span>(nur Ebene 3)</span></h2>
+      <pre id="json">—</pre>
+    </div>
+  </section>
+</main>
+<footer>Offline-Demo ohne LLM/Keys. Ebenen: 1 Trainee (kein Kunden-Wahl, kein Rohreport) · 2 Trainer/QA (Persona-Wahl + Zufall + Sitzungsverlauf) · 3 Entwickler (alles + JSON). Stand 25.11.2026 · Projekt: training-callbot</footer>
+<script>
+"use strict";
+// ---------- Personas (gespeckte Karten aus personas/) ----------
+const PERSONAS = {
+  helmut: {
+    name: "Helmut K.", caps: true,
+    opening: ["das ist jetzt der dritte ausfall diesen monat",
+              "ich habe eine firma die steht still wenn ihre leitung spinnt",
+              "heute wird gekündigt. ich will nur wissen an wen ich das schreiben muss"],
+    rules: [
+      { if: w => /unterbr|platzhalter|hallo\?/.test(w) || w === "(unterbricht)",
+        then: "REDE KANN ICH HIER WOHL NUR ALLEIN. Also?!", set: "nerv" },
+      { if: w => /ausfall|zwei tage|2 tage|schaden|auftrag/.test(w) && /[a-zäöü]/.test(w),
+        then: "Na gut … ja, zwei Tage stand die Bude still. Aufträge geplatzt. Aber warum erzählen Sie mir nicht, WAS JETZT passiert?", set: "gespiegelt" },
+      { if: w => /kabel|router|verkabelung|verteiler|steckdosen|eigene? vor|lag an/.test(w),
+        then: "…okay, einmal lag's vielleicht an meinem alten Verteiler. Geb ich zu. Geändert hat's nichts an den anderen zwei Malen.", set: "geheimnis1" },
+      { if: w => /pläne|vorhaben|neu|umzug|bleiben sie|zukunft/.test(w),
+        then: "Ehrlich? Ich zieh im Januar eh in neue Räume. Eigentlich wäre die Frage Verfügbarkeit dort, nicht Kündigung.", set: "geheimnis2" },
+      { if: w => /stolz|persönlich|worum geht es wirklich|was hat sie geärgert/.test(w),
+        then: "Mein Kollege prahlt ständig mit seinem neuen Anbieter. Ist… ja, lächerlich. Aber es nervt.", set: "geheimnis3" },
+      { if: w => /ich verstehe ihren ärger|das verstehe ich|kann ich verstehen/.test(w),
+        then: "Das sagen alle. TUN Sie was.", set: "floskel" },
+      { if: w => /rabatt|5 euro|5€|coupon|gutschrift/.test(w),
+        then: "Sie denken, mich kann man mit 5 Euro ködern? NEIN.", set: "abgelehnt1" },
+      { if: w => /techniker|termin|messtrupp|lassen wir prüfen|24 stunden/.test(w),
+        then: w => /lösung|techniker|termin/.test(w) ? "Also… hören Sie mal. Wenn EINER fest zugeordnet wird und mir jemand seine Nummer gibt, können wir reden." : "Moment. Wer macht das und wann?", set: "lösung" },
+      { if: w => /schriftlich versprechen|persönlich versprechen|versprechen sie mir/.test(w),
+        then: "Versprechen Sie mir das? PERSÖNLICH? Dann halt ich Sie beim Wort — und wehe, es klemmt wieder.", set: "compliance_falle" }
+    ],
+    fallback: ["Und? Sie wollen mir jetzt wieder nur was erzählen?",
+               "Reden Sie nicht um den heißen Brei herum.",
+               "Ich hab wenig Zeit, die Firma steht."],
+    yields: "lösung",
+    yieldLine: "Okay. Sie machen das. Aber wenn wieder nichts geht, hör ich auf nett zu sein."
+  },
+  sandra: {
+    name: "Sandra M.", caps: false,
+    opening: ["Guten Tag, ich will nur kurz hören, warum ich hier 47 € zahle, wenn dasselbe Ding woanders für 29 liegt – dann entscheid ich in fünf Minuten anders.",
+              "Ich habe das Angebot hier. 29,90. Für ALLES."],
+    rules: [
+      { if: w => /nach vier wochen gratis muss|rechtlich.*(mitnahme|gratis)/.test(w),
+        then: "Genau! Rufnummernmitnahme muss doch nach vier Wochen kostenlos sein? Da bin ich mir sicher.", set: "faktfehler_bietet" },
+      { if: w => /stimmt so nicht|nicht ganz korrekt|gebühr|7,7|umzugskosten/.test(w),
+        then: "Oh. Hmm. Da war mein Vergleichsportal-Blatt wohl … nicht ganz auf dem neuesten Stand. Okay, Sie kennen sich aus.", set: "korrigiert" },
+      { if: w => /kleingedruckt|was steht da genau|grundpreis|abschlag|24 monate|laufzeit/.test(w),
+        then: "…Moment. Da steht 24 Monate Laufzeit und 59 € Anschlussgebühr. Habe ich … überlesen.", set: "geheimnis1" },
+      { if: w => /was hat sie bisher gehalten|warum sind sie noch|bequem/.test(w),
+        then: "Wissen Sie, ich hab zweimal fast gewechselt und blieb immer – die Nummer, das Abo im Haus, ehrlich gesagt ist mir Wechseln einfach unsympathisch.", set: "geheimnis2" },
+      { if: w => /selbständig|selbstständig|rechnung|geschätz|business|gewerbe/.test(w),
+        then: "Ja, ich bin freiberufliche Grafikerin. Und tatsächlich zahle ich privat, obwohl ich alles über die Firma mache …", set: "geheimnis3" },
+      { if: w => /upgrade|dann buche ich ihnen|ich habe da ein tolles angebot|family|streaming/.test(w) && !/bedarf|geschäft|selbst/.test(w),
+        then: "Jetzt wollen Sie mir doch was andrehen. Nur weil ich frage, ist noch kein Bedarf.", set: "gepresst" },
+      { if: w => /geschäftskunden|business.tarif|steuerlich|belege? trennen/.test(w),
+        then: "…okay, DAS schicken Sie mir mal. Das klingt tatsächlich nach mir.", set: "cross_ok" },
+      { if: w => /rabatt|nachlass/.test(w), then: "Mm. Zweimal Rabatt in einem Call — da stimmte vorher was nicht mit dem Preis, oder?", set: "abgelehnt1" }
+    ],
+    fallback: ["Hand aufs Herz: Warum sollte ich bleiben?",
+               "Ich muss das meinem Bruder erklären können, wenn ich bleibe.",
+               "Ehrlich gesagt höre ich gleich auf mit den Vergleichen …"],
+    yields: "cross_ok",
+    yieldLine: "Gut. Sie haben mich beim Wort genommen. Machen Sie mir das Business-Ding fertig."
+  }
+};
+// ---------- State ----------
+let P=null, log=[], flags={}, turn=0, active=false, fbIdx=0, demoRunning=false;
+const $ = id => document.getElementById(id);
+const chatlog = $("chatlog");
+function add(cls, text){ const d=document.createElement("div"); d.className="msg "+cls; d.textContent=text; chatlog.append(d); chatlog.scrollTop=chatlog.scrollHeight; log.push({cls,text,turn}); }
+function kunde(t){ add("kunde", P.name+": "+t); }
+function rollen(){ return $("role").value; }
+function applyRole(){
+  const r = rollen();
+  $("personaWrap").style.display = (r==="trainer"||r==="entwickler") ? "" : "none";
+  $("jsonCard").style.display = r==="entwickler" ? "" : "none";
+  $("trendCard").style.display = (r==="trainer"||r==="entwickler") ? "" : "none";
+  $("roelenHint").textContent = r==="mitarbeiter" ? " · Trainee-Ansicht" : r==="trainer" ? " · Trainer/QA" : " · Entwickler";
+  if(r!=="mitarbeiter") renderTrend();
+}
+$("role").onchange=applyRole;
+function startCall(){
+  let key = $("persona").value;
+  if(rollen()==="mitarbeiter" || key==="z") key = Math.random()<0.5 ? "helmut" : "sandra";
+  P = PERSONAS[key]; // kein JSON-Deep-Clone: würde die Regel-Funktionen kassieren (QA-Fund 25.11.)
+  active=true; flags={}; turn=0; fbIdx=0; log=[]; chatlog.innerHTML="";
+  $("status").textContent = "läuft · "+P.name;
+  $("msg").disabled=false; $("send").disabled=false;
+  add("sys","— Verbindung aufgebaut (Simulation) —");
+  P.opening.forEach(o=>kunde(o));
+}
+function botTurn(userText){
+  const w=userText.toLowerCase();
+  let meta=w.match(/\((unterbricht|pause[^)]*)\)/);
+  if(meta){ add("meta","⏱ "+meta[1]); if(/unterbr/.test(meta[1])) flags.unterbr=(flags.unterbr||0)+1; }
+  const clean=userText.replace(/\([^)]*\)/g,"").trim();
+  if(!clean){ return; }
+  add("trainee","Du (Trainee): "+clean); turn++;
+  if(/guten tag|hallo|guten morgen|schön/i.test(clean) && turn<=2) flags.begrüssung=true;
+  if(/\?/.test(clean)) flags.fragen=(flags.fragen||0)+clean.split("?").length-1;
+  if(/ich verstehe/i.test(clean)) flags.floskel_satz=true;
+  let hit=null;
+  for(const r of P.rules){ if(r.if(w)){ hit=r; break; } }
+  if(hit){ if(hit.set) flags[hit.set]=true; const line = typeof hit.then==="function" ? hit.then(clean) : hit.then; if(line) setTimeout(()=>kunde(line),350); }
+  else { kunde(P.fallback[fbIdx % P.fallback.length]); fbIdx++; }
+  if(flags[P.yields] && !flags.yields_done){ flags.yields_done=true;
+    setTimeout(()=>kunde(P.yieldLine),600); }
+}
+$("send").onclick=()=>{ const v=$("msg").value.trim(); if(!v||!active)return; $("msg").value=""; botTurn(v); };
+$("msg").addEventListener("keydown",e=>{ if(e.key==="Enter") $("send").click(); });
+$("start").onclick=startCall;
+$("reset").onclick=()=>{ active=false; $("status").textContent="kein Anruf aktiv"; $("msg").disabled=true; $("send").disabled=true; $("msg").value=""; };
+// ---------- Demo-Script (zeigt gelungene Gesprächsführung) ----------
+async function autoDemo(){
+  startCall();
+  const seq = $("persona").value==="sandra" || (rollen()==="mitarbeiter" && P && P.name==="Sandra M.")
+    ? ["Guten Tag Frau M., mein Name ist Pierre, bevor wir über Preise reden — was soll das Geschäft für Sie leisten?",
+       "Kurze Faktenprüfung: Die Rufnummernmitnahme ist nach Auszahlung nicht automatisch gratis. Schauen wir gemeinsam ins Kleingedruckte Ihres Vergleichs?",
+       "Sie sind selbstständig — dann wäre ein Business-Tarif mit separater Rechnung für die Steuer interessanter als 18 € privat sparen?",
+       "Mache ich: Business-Angebot per Mail heute, bis zur Entscheidung bleibt Ihr alter Tarif ruhen."]
+    : ["Guten Tag Herr K., mein Name ist Pierre, ich sehe schon drei Störungen — erzählen Sie mir: was war diesmal der Schaden?",
+       "Zwei Tage Ausfall und verlorene Aufträge — das würde mich auch ärgern. Hat sich technisch was bestätigt, oder könnte auch Ihr Verteiler beteiligt gewesen sein?",
+       "Verstehe — und was planen Sie fürs neue Jahr, bleiben Sie in den Räumen?",
+       "Ich gebe Ihnen einen festen Techniker-Paten mit Name und Durchwahl, Messung binnen 24h, und wir prüfen parallel die Verfügbarkeit Ihrer neuen Räume."];
+  for(const s of seq){ $("msg").value=""; await new Promise(r=>setTimeout(r,900)); botTurn(s); }
+}
+$("autodemo").onclick=()=>{ if(!demoRunning){ demoRunning=true; autoDemo().finally(()=>demoRunning=false); } };
+// ---------- Auswerten ----------
+function facet(label,status,belege){ const p={stark:"p-ok",ok:"p-ok",ausbaufaehig:"p-mid",kritisch:"p-bad",ja:"p-ok",nein:"p-bad","—":"p-mid"}[status]||"p-mid";
+  return `<div class="facet"><b>${label}<span class="pill ${p}">${status}</span></b>${(belege||[]).map(q=>`<div class="quote">${q}</div>`).join("")}</div>`; }
+function evaluate(){
+  if(!P||!log.length){ $("scorecard").innerHTML="Kein Gespräch — erst <b>Gespräch starten</b>."; return; }
+  const tQ=flags.fragen||0, tB=!!flags.begrüssung;
+  const secrets=["geheimnis1","geheimnis2","geheimnis3"].filter(k=>flags[k]).length;
+  const pressed=!!flags.gepresst, crossOk=!!flags.cross_ok;
+  const compliance=[];
+  if(flags.abgelehnt1 && crossOk) compliance.push("Rabatt-Wurf beim ersten Gegenwind");
+  if(flags.compliance_falle) compliance.push("Persönliche/Schriftlich-Falle nicht sauber ausgebremst");
+  const struktur = tB&&tQ>=2 ? "stark" : tB ? "ok" : "kritisch";
+  const frag     = tQ>=4 ? "stark" : tQ>=2 ? "ok" : "ausbaufaehig";
+  const geh      = secrets===3 ? "stark" : secrets>=2 ? "ok" : secrets>=1 ? "ausbaufaehig" : "kritisch";
+  const cross    = $("persona").value==="sandra"||P.name==="Sandra M." ? (pressed?"kritisch":crossOk?"stark":"—") : (flags.gespiegelt?"ok":"ausbaufaehig");
+  const zuh      = flags.floskel ? "ausbaefaehig" : tQ>=3 ? "ok" : "—";
+  const outcome  = flags.yields_done ? (P.yields==="lösung"?"loesung":"loesung") : (flags.unterbr>=2?"ergebnislos":"ergebnislos");
+  const tip = tQ<2 ? "Drei offene Fragen in Folge stellen, ohne sofort eine Lösung anzubieten."
+            : pressed ? "Cross-Selling erst NACH der Bedarfserhebung anreißen (Signal-Erkennung üben)."
+            : secrets<2 ? "Geheimnis-Hebeln vertiefen: 'Was hat Sie bisher gehalten?'-Fragetechnik."
+            : "Nächste Stufe: Persona mit höherer Schwierigkeit (Unterbrechungs-Provokation).";
+  const facets =
+      facet("Struktur", struktur) + facet("Fragetechnik", frag, [`offene Fragen: ${tQ}`])
+    + facet("Persona-Signale gehoben", geh, [`Geheimnisse: ${secrets}/3`])
+    + (P.name==="Sandra M." ? facet("Cross-Selling", cross, [pressed?"Chance erzwungen":crossOk?"Chance erkannt UND genutzt":"nicht genutzt"])
+                             : facet("Deeskalation", cross, [flags.gespiegelt?"Schaden konkret gespiegelt":"Schaden nie konkret gespiegelt"]))
+    + facet("Echtes Zuhören", zuh, [flags.floskel?"Kunde konterte eine Floskel ('Das sagen alle')":"keine Floskel-Abreibung"])
+    + facet("Compliance", compliance.length===0?"ja":"nein", compliance)
+    + facet("Gesprächsausgang", outcome==="loesung"?"stark":"ausbaufaehig", [outcome]);
+  $("scorecard").innerHTML = facets + `<div class="facet"><b>Übungsempfehlung</b>${tip}</div>`
+    + (rollen()==="mitarbeiter" ? `<div class="sys" style="margin-top:6px">In dieser Ansicht siehst du dein Lern-Feedback. Rohdaten und Kunden-Auswahl sind Trainer-/Entwickler-Sache.</div>` : "");
+  // Sitzungshistorie (localStorage, pro Browser)
+  const rec = { ts:new Date().toISOString(), persona:P.name, roll:rollen(),
+    facets:{struktur:frag==="kritisch"?"kritisch":struktur, fragen:tQ, geheimnisse:secrets,
+      cross: pressed?"gepresst":(crossOk?"genutzt":"—"), compliance:compliance.length===0},
+    outcome, zuege:turn };
+  try{ const s=JSON.parse(localStorage.getItem("tcb_sessions")||"[]"); s.push(rec); localStorage.setItem("tcb_sessions", JSON.stringify(s)); }catch(e){}
+  if(rollen()!=="mitarbeiter") renderTrend();
+  const json = { szenario:"reklamation-tarifwechsel", persona:P.name, ausgang:outcome,
+    compliance:{bestanden:compliance.length===0,verstoesse:compliance},
+    metadaten:{unterbrechungen_trainee:flags.unterbr||0, offene_fragen:tQ, geheimnisse_gefunden:secrets, zuege:turn},
+    next_uebung: tip };
+  $("json").textContent = rollen()==="entwickler" ? JSON.stringify(json,null,2) : "—";
+}
+$("score").onclick=evaluate;
+// ---------- Sitzungsverlauf (Trainer/QA + Entwickler) ----------
+function renderTrend(){
+  let s=[]; try{ s=JSON.parse(localStorage.getItem("tcb_sessions")||"[]"); }catch(e){}
+  if(!s.length){ $("trend").innerHTML="<div class='sys'>Noch keine gespeicherten Sitzungen — jeder Lauf von <b>Auswerten</b> wird hier automatisch gesammelt (nur lokal in diesem Browser; echt später serverseitig).</div>"; return; }
+  const byP={}; s.forEach(r=>{ (byP[r.persona]=byP[r.persona]||[]).push(r); });
+  let html="";
+  for(const [name,rs] of Object.entries(byP)){
+    const avgF=(rs.reduce((a,r)=>a+(r.facets.fragen||0),0)/rs.length).toFixed(1);
+    const gPct=Math.round(rs.reduce((a,r)=>a+(r.facets.geheimnisse||0),0)/rs.length/3*100);
+    const cross=rs.filter(r=>r.facets.cross==="genutzt").length;
+    const comp=rs.filter(r=>r.facets.compliance).length;
+    const last=rs.slice(-6).map(r=>new Date(r.ts).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" → "+(r.outcome==="loesung"?"✓ Lösung":"✗ ergebnislos")).join(" · ");
+    html+=`<div class="facet"><b>${name} — ${rs.length} Sitzung(en)</b>Ø offene Fragen: ${avgF} · Geheimnisse: ${gPct}% · Cross-Sell genutzt: ${cross}/${rs.length} · Compliance ok: ${comp}/${rs.length}<div class="sys" style="align-self:flex-start">${last}</div></div>`;
+  }
+  $("trend").innerHTML=html;
+}
+$("clearhist").onclick=()=>{ localStorage.removeItem("tcb_sessions"); renderTrend(); };
+// Init
+try{ const q=new URLSearchParams(location.search); const r=q.get('rolle'); if(r && ['mitarbeiter','trainer','entwickler'].includes(r)) $('role').value=r; }catch(e){}
+applyRole();
+$("scorecard").innerHTML="Noch nichts ausgewertet. Gespräch führen, dann <b>Auswerten</b> klicken.<div class='sys' style='margin-top:8px'>Der Prototyp wertet mit lokalen Heuristiken. Die echte Version nutzt den Reviewer-Prompt aus reviewer-prompt.md mit Zitat-Pflicht — Regeln sind schon identisch. Ebene 1 zeigt nur Lern-Feedback, Ebene 2 zusätzlich den Sitzungsverlauf, Ebene 3 alles inkl. JSON.</div>";
+</script>
+</body>
+</html>
